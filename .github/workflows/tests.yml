@@ -107,7 +107,7 @@ jobs:
         run: |
           namcap build/arch/PKGBUILD
           namcap build/arch/*.pkg.tar.zst | tee namcap.txt
-          ! grep -E '^webcam-blur E:' namcap.txt
+          ! grep -E ' E:' namcap.txt
       - name: Install
         run: pacman -U --noconfirm build/arch/*.pkg.tar.zst
       - name: Test the installed package
