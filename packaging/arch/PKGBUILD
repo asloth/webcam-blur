@@ -2,7 +2,7 @@
 # Contributor: JiPaix <https://github.com/JiPaix> (original author)
 pkgname=webcam-virtual-background
 _name=webcam-blur  # the repository, the Python package and the command keep this name
-pkgver=0.4.0
+pkgver=0.4.1
 pkgrel=1
 pkgdesc="Background blur or background image for any webcam, as virtual cameras usable in every app (tray toggle, GPU accelerated)"
 arch=('any')
@@ -25,7 +25,7 @@ source=("$_name-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"
         "$_ncnn/rvm_mobilenetv3.ncnn.bin"
         "$_ncnn/rvm_resnet50.ncnn.param"
         "$_ncnn/rvm_resnet50.ncnn.bin")
-sha256sums=('bbe149c914e2e1c2aea4907ef20f6c551c9b2e2f6a711f3383c410e49449d2d2'
+sha256sums=('9059be31f488b68402c9bc2697badd2db01d7bee471e59edccba8650bf2f0c7b'
             '88d4531297118f595bf2fd60f6f566aec2e559393802d1f436c380f0cbbd2828'
             '25db300fcb6ee27f941a1b52c97856e8d1f13c7f35817f81a612f89af0e8a85c'
             '7064b3781bc7652d01e10fc5684349fb4c0df700a4841b032835fbd15275d8d5'
