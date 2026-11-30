@@ -88,5 +88,18 @@
   "control.focus_absolute": "Enfoque",
   "control.zoom_absolute": "Zoom",
   "control.pan_absolute": "Giro horizontal",
-  "control.tilt_absolute": "Inclinación"
+  "control.tilt_absolute": "Inclinación",
+  "panel.title": "El fondo de tu cámara",
+  "panel.description": "Elige una foto para poner detrás de ti. Se aplica al momento y se recuerda para tu próxima llamada.",
+  "panel.choose": "Elegir foto…",
+  "panel.blur": "Desenfoque",
+  "panel.off": "Sin efecto",
+  "panel.recent": "Fotos recientes",
+  "panel.current": "Foto de fondo: {name}",
+  "panel.blur_active": "Desenfoque de fondo activado",
+  "panel.off_active": "Cámara original · sin efecto",
+  "panel.missing": "No se encuentra esta foto. Se usa desenfoque. Elige otra foto.",
+  "panel.invalid_photo": "Elige una foto PNG, JPEG, WebP o BMP válida (hasta 40 megapíxeles).",
+  "panel.camera": "En tu app de llamadas, selecciona «{name}».\n{status}",
+  "panel.close": "Dejar funcionando en la bandeja"
 }

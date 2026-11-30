@@ -12,14 +12,15 @@ from pathlib import Path
 
 from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer
 from PyQt6.QtGui import QAction, QActionGroup, QColor, QIcon, QPainter, QPen, QPixmap
-from PyQt6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
+from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from . import gpucheck, i18n, models
-from .config import QUALITIES, STRENGTHS, Config, add_recent
+from . import cli, gpucheck, i18n, models
+from .config import QUALITIES, STRENGTHS, Config
 from .i18n import number, tr
 from .manager import Manager
 from .resources import ResourceMeter
 from .settings import SettingsWindow
+from .controls import Controls, ControlServer
 
 AUTOSTART = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "autostart" / "webcam-blur.desktop"
 
@@ -80,6 +81,7 @@ class Tray:
         self.tray.activated.connect(self.on_activated)
         self.layout = None
         self.settings = None  # the settings window, created when first opened
+        self.controls = Controls(self)
         manager.changed.connect(self.refresh)
         self.timer = QTimer(interval=3000, timeout=self.refresh)
         self.timer.start()
@@ -97,6 +99,7 @@ class Tray:
         """(Re)build the menu; needed whenever the webcams or their mode lists change."""
         m = self.menu
         m.clear()
+        m.addAction(tr("panel.title"), self.controls.open)
         m.addAction(tr("menu.webcam_settings"), self.open_settings)
         if not self.manager.workers:
             m.addAction(self.manager.error or tr("menu.no_cameras")).setEnabled(False)
@@ -164,22 +167,17 @@ class Tray:
         m.addAction(tr("menu.quit"), self.app.quit)
 
     def set_background(self, path):
-        if path is not None:
-            self.config["recent_backgrounds"] = add_recent(self.config["recent_backgrounds"], path)
-        self.config["background"] = path  # Config.__setitem__ saves the file
-        self.build_menu()
+        reply = self.controls.handle({"action": "background" if path else "blur", "path": path})
+        if not reply["ok"]:
+            self.tray.showMessage(tr("app.name"), reply["error"], QSystemTrayIcon.MessageIcon.Warning)
 
     def clear_recent_backgrounds(self):
         self.config["recent_backgrounds"] = []  # the current background stays
         self.build_menu()
 
     def choose_background(self):
-        current = self.config["background"]
-        start = str(Path(current).parent) if current else str(Path.home() / "Pictures")
-        path, _ = QFileDialog.getOpenFileName(None, tr("background.dialog_title"), start,
-                                              tr("background.dialog_filter") + " (*.png *.jpg *.jpeg *.webp *.bmp)")
-        if path:
-            self.set_background(path)
+        self.controls.open()
+        self.controls.window.choose_photo()
 
     def set_camera(self, key, setting, value):
         self.config.camera(key)[setting] = value
@@ -192,14 +190,8 @@ class Tray:
         self.settings.open()
 
     def on_activated(self, reason):
-        # Left click: blur on/off for all cameras at once.
-        workers = self.manager.workers
-        if reason == QSystemTrayIcon.ActivationReason.Trigger and workers:
-            any_on = any(w.settings["blur"] for w in workers.values())
-            for key in workers:
-                self.config.camera(key)["blur"] = not any_on
-            self.config.save()
-            self.refresh()
+        if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):
+            self.controls.open()
 
     def refresh(self):
         layout = (tuple((k, len(w.modes)) for k, w in sorted(self.manager.workers.items())),
@@ -218,6 +210,7 @@ class Tray:
         self.tray.setToolTip(tr("app.tooltip_title") + "\n" + "\n".join(lines))
         if self.settings is not None and self.settings.isVisible():
             self.settings.refresh()
+        self.controls.refresh()
 
     def update_resources(self, sample=True):
         if sample or self.usage is None:
@@ -243,9 +236,9 @@ def launch_command():
     """Command line that starts this app, for the autostart entry."""
     exe = shutil.which("webcam-blur")
     if exe:
-        return exe
+        return f"{shlex.quote(exe)} --tray"
     root = Path(__file__).resolve().parent.parent  # running from a source checkout
-    return f"env PYTHONPATH={shlex.quote(str(root))} {shlex.quote(sys.executable)} -m webcam_blur"
+    return f"env PYTHONPATH={shlex.quote(str(root))} {shlex.quote(sys.executable)} -m webcam_blur --tray"
 
 
 def set_autostart(on):
@@ -261,7 +254,7 @@ def set_autostart(on):
 
 def single_instance():
     """Hold a lock for the app's lifetime; return None if another instance has it."""
-    path = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "webcam-blur.lock"
+    path = Path(cli.socket_path()).with_suffix(".lock")
     f = open(path, "w")
     try:
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -275,17 +268,30 @@ def log_exception(exc_type, exc, tb):
     traceback.print_exception(exc_type, exc, tb)
 
 
-def main():
+def main(argv=None):
     sys.excepthook = log_exception
+    args = cli.arguments(argv)
+    message = cli.message_for(args)
+    if any((args.background is not None, args.blur, args.off, args.status)):
+        try:
+            return cli.send_command(message)
+        except (OSError, ValueError) as error:
+            print(str(error), file=sys.stderr)
+            return 1
     lock = single_instance()
     if lock is None:
-        print("webcam-blur is already running.", file=sys.stderr)
-        return 0
+        if args.tray:
+            return 0
+        try:
+            return cli.send_command(message)
+        except (OSError, ValueError) as error:
+            print(str(error), file=sys.stderr)
+            return 1
     config = Config()
     i18n.setup(config["language"])
     models.ensure_models()
 
-    app = QApplication(sys.argv)
+    app = QApplication([sys.argv[0]])
     app.setApplicationName("webcam-blur")
     app.setApplicationDisplayName(tr("app.name"))
     app.setDesktopFileName("webcam-blur")
@@ -301,12 +307,16 @@ def main():
 
     manager = Manager(config)
     tray = Tray(app, manager, config)
+    server = ControlServer(cli.socket_path(), tray.controls.handle)
     manager.start()
+    if not args.tray:
+        tray.controls.open()
     gpucheck.gpu_support.check(on_done=manager.changed.emit)
     # Let Python handle SIGINT/SIGTERM while Qt's event loop runs.
     tick = QTimer(interval=500, timeout=lambda: None)
     tick.start()
     rc = app.exec()
     manager.shutdown()
+    server.close()
     del tray, lock
     return rc

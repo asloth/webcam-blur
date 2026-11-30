@@ -88,5 +88,18 @@
   "control.focus_absolute": "Mise au point",
   "control.zoom_absolute": "Zoom",
   "control.pan_absolute": "Panoramique",
-  "control.tilt_absolute": "Inclinaison"
+  "control.tilt_absolute": "Inclinaison",
+  "panel.title": "Le fond de votre caméra",
+  "panel.description": "Choisissez une photo à placer derrière vous. Elle est appliquée immédiatement et conservée pour le prochain appel.",
+  "panel.choose": "Choisir une photo…",
+  "panel.blur": "Flou",
+  "panel.off": "Sans effet",
+  "panel.recent": "Photos récentes",
+  "panel.current": "Photo de fond : {name}",
+  "panel.blur_active": "Flou du fond activé",
+  "panel.off_active": "Caméra originale · sans effet",
+  "panel.missing": "Cette photo est introuvable. Le flou est utilisé. Choisissez une autre photo.",
+  "panel.invalid_photo": "Choisissez une photo PNG, JPEG, WebP ou BMP lisible (40 mégapixels maximum).",
+  "panel.camera": "Dans votre application d’appel, sélectionnez « {name} ».\n{status}",
+  "panel.close": "Garder actif dans la zone de notification"
 }

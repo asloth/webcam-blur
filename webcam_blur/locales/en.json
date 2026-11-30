@@ -88,5 +88,18 @@
   "control.focus_absolute": "Focus",
   "control.zoom_absolute": "Zoom",
   "control.pan_absolute": "Pan",
-  "control.tilt_absolute": "Tilt"
+  "control.tilt_absolute": "Tilt",
+  "panel.title": "Your camera background",
+  "panel.description": "Choose a photo to put behind you. It applies immediately and is remembered for your next call.",
+  "panel.choose": "Choose photo…",
+  "panel.blur": "Blur",
+  "panel.off": "No effect",
+  "panel.recent": "Recent photos",
+  "panel.current": "Background photo: {name}",
+  "panel.blur_active": "Background blur is on",
+  "panel.off_active": "Original camera · no effect",
+  "panel.missing": "This photo is missing. Blur is being used. Choose another photo.",
+  "panel.invalid_photo": "Choose a readable PNG, JPEG, WebP or BMP photo (up to 40 megapixels).",
+  "panel.camera": "In your call app, select “{name}”.\n{status}",
+  "panel.close": "Keep running in tray"
 }
