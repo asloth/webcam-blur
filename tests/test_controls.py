@@ -21,7 +21,8 @@ def controls(tmp_path, qt_app):
     settings.update(blur=False, controls={"brightness": 77})
     worker = SimpleNamespace(settings=settings, camera=SimpleNamespace(name="OBSBOT"),
                              output_path="/dev/video-test", in_use=True, error=None)
-    tray = SimpleNamespace(config=config, manager=SimpleNamespace(workers={"cam": worker}, error=None),
+    tray = SimpleNamespace(app=qt_app, config=config,
+                           manager=SimpleNamespace(workers={"cam": worker}, error=None),
                            build_menu=lambda: None, refresh=lambda: None)
     return Controls(tray)
 
@@ -130,3 +131,23 @@ def test_choose_button_applies_photo_and_window_survives_closing(controls, tmp_p
     window.close()
     assert controls.status()["running"]
     assert controls.status()["background"] == path
+
+
+def test_ctrl_q_exits_instead_of_hiding_the_window(qt_app):
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtTest import QTest
+    from PyQt6.QtWidgets import QWidget
+
+    from webcam_blur.controls import add_quit_shortcut
+
+    calls = []
+    window = QWidget()
+    action = add_quit_shortcut(window, lambda: calls.append("quit"))
+    window.show()
+    window.activateWindow()
+    QTest.qWait(20)
+    QTest.keyClick(window, Qt.Key.Key_Q, Qt.KeyboardModifier.ControlModifier)
+    qt_app.processEvents()
+    assert calls == ["quit"]
+    assert action.shortcut().toString() == "Ctrl+Q"
+    window.close()

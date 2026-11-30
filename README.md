@@ -96,6 +96,8 @@ webcam-blur
 spaces work when quoted. Invalid images are rejected without changing your current
 background. `--status` prints JSON and does not start the app. With no arguments,
 the command opens the window of the existing app. `--tray` starts quietly at login.
+**Ctrl+Q** or **Quit (Ctrl+Q)** closes the whole program and releases the camera.
+Closing the window with its title-bar close button keeps it running in the tray.
 The tray menu also offers recent photos and *Clear recent*.
 
 Details:
@@ -133,7 +135,7 @@ sets them again whenever the webcam is plugged in or the app starts.
 ## Getting started
 
 1. **Install it.** On Arch: add the package repository and run
-   `sudo pacman -Sy webcam-virtual-background` (see [Installation](#installation)).
+   `sudo pacman -Syu webcam-virtual-background` (see [Installation](#installation)).
    Other systems: see [Installation](#installation) below.
 2. **Open "Webcam Blur"** from your applications menu. Click **Choose photo…** in
    the window to apply a photo immediately, or choose **Blur** or **No effect**.
@@ -212,7 +214,7 @@ Server = https://github.com/asloth/webcam-blur/releases/download/repo
 Then install it:
 
 ```sh
-sudo pacman -Sy webcam-virtual-background
+sudo pacman -Syu webcam-virtual-background
 ```
 
 Updates come with the rest of the system, through `sudo pacman -Syu`. If pacman asks which

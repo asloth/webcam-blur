@@ -4,13 +4,22 @@ import json
 from pathlib import Path
 
 from PyQt6.QtCore import QSize, Qt
-from PyQt6.QtGui import QImageReader, QPixmap
+from PyQt6.QtGui import QAction, QImageReader, QKeySequence, QPixmap
 from PyQt6.QtNetwork import QLocalServer
 from PyQt6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel,
                              QMessageBox, QPushButton, QVBoxLayout, QWidget)
 
 from .config import add_recent
 from .i18n import tr
+
+
+def add_quit_shortcut(window, quit_app):
+    action = QAction(tr("menu.quit"), window)
+    action.setShortcut(QKeySequence("Ctrl+Q"))
+    action.setShortcutContext(Qt.ShortcutContext.WindowShortcut)
+    action.triggered.connect(quit_app)
+    window.addAction(action)
+    return action
 
 
 def read_photo(path):
@@ -91,6 +100,7 @@ class BackgroundWindow(QWidget):
         from .app import AUTOSTART, set_autostart
 
         self.controls = controls
+        self.quit_action = add_quit_shortcut(self, controls.tray.app.quit)
         self.photo_key = object()
         self.setWindowTitle(tr("panel.title"))
         self.resize(620, 600)
@@ -138,6 +148,9 @@ class BackgroundWindow(QWidget):
         settings.clicked.connect(controls.tray.open_settings)
         bottom.addWidget(settings)
         bottom.addStretch()
+        quit_button = QPushButton(tr("panel.quit"))
+        quit_button.clicked.connect(controls.tray.app.quit)
+        bottom.addWidget(quit_button)
         close = QPushButton(tr("panel.close"))
         close.clicked.connect(self.close)
         bottom.addWidget(close)

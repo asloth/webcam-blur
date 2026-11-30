@@ -20,7 +20,7 @@ from .i18n import number, tr
 from .manager import Manager
 from .resources import ResourceMeter
 from .settings import SettingsWindow
-from .controls import Controls, ControlServer
+from .controls import Controls, ControlServer, add_quit_shortcut
 
 AUTOSTART = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "autostart" / "webcam-blur.desktop"
 
@@ -187,6 +187,7 @@ class Tray:
     def open_settings(self):
         if self.settings is None:
             self.settings = SettingsWindow(self.manager, self.config, self.set_camera, camera_status)
+            add_quit_shortcut(self.settings, self.app.quit)
         self.settings.open()
 
     def on_activated(self, reason):

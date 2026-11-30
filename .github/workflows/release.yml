@@ -53,7 +53,7 @@ jobs:
           sudo -u builder makepkg --noconfirm
           namcap PKGBUILD
           namcap ./*.pkg.tar.zst | tee namcap.txt
-          ! grep -E '^webcam-blur E:' namcap.txt
+          ! grep -E ' E:' namcap.txt
           sudo -u builder makepkg --printsrcinfo > .SRCINFO
           cat .SRCINFO
 

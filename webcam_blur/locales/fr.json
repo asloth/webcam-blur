@@ -101,5 +101,6 @@
   "panel.missing": "Cette photo est introuvable. Le flou est utilisé. Choisissez une autre photo.",
   "panel.invalid_photo": "Choisissez une photo PNG, JPEG, WebP ou BMP lisible (40 mégapixels maximum).",
   "panel.camera": "Dans votre application d’appel, sélectionnez « {name} ».\n{status}",
-  "panel.close": "Garder actif dans la zone de notification"
+  "panel.close": "Garder actif dans la zone de notification",
+  "panel.quit": "Quitter (Ctrl+Q)"
 }

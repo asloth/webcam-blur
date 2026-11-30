@@ -101,5 +101,6 @@
   "panel.missing": "No se encuentra esta foto. Se usa desenfoque. Elige otra foto.",
   "panel.invalid_photo": "Elige una foto PNG, JPEG, WebP o BMP válida (hasta 40 megapíxeles).",
   "panel.camera": "En tu app de llamadas, selecciona «{name}».\n{status}",
-  "panel.close": "Dejar funcionando en la bandeja"
+  "panel.close": "Dejar funcionando en la bandeja",
+  "panel.quit": "Salir (Ctrl+Q)"
 }

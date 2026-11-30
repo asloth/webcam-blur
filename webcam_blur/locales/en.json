@@ -101,5 +101,6 @@
   "panel.missing": "This photo is missing. Blur is being used. Choose another photo.",
   "panel.invalid_photo": "Choose a readable PNG, JPEG, WebP or BMP photo (up to 40 megapixels).",
   "panel.camera": "In your call app, select “{name}”.\n{status}",
-  "panel.close": "Keep running in tray"
+  "panel.close": "Keep running in tray",
+  "panel.quit": "Quit (Ctrl+Q)"
 }
