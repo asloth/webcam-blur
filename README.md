@@ -4,15 +4,15 @@
 
 **Blur your webcam background, or put a picture behind you, on Linux in every app:**
 Zoom, Teams, Google Meet, Discord, Slack, OBS, Firefox, Chrome… Turn it on and off with
-one click in the tray.
+a simple photo picker window.
 
 Discord, Slack and many browser apps on Linux have no virtual background. Webcam Blur
 adds a virtual camera named "your webcam (blur)", so every app that lists cameras gets
 the blur and the background image.
 
 This is a fork of [JiPaix/webcam-blur](https://github.com/JiPaix/webcam-blur), written by
-JiPaix, maintained by [asloth](https://github.com/asloth). Version 0.4.0 adds the
-background image.
+JiPaix, maintained by [asloth](https://github.com/asloth). Version 0.4.1 adds a
+photo picker window and commands to control the running app.
 
 | Earthrise | Cupola |
 | :---: | :---: |
@@ -35,8 +35,8 @@ The same portrait with two different backgrounds. Or keep the blur:
   configure.
 - **Virtual background.** Show a picture behind you instead of the blur. Switch between
   your last 5 images from the tray, live during a call.
-- **One click.** Left-click the tray icon to switch the blur on or off for all your
-  webcams. Right-click for the settings.
+- **Easy to change.** Open the app or click its tray icon to choose a photo, blur
+  the background, or turn the effect off. Right-click for the settings.
 - **Your webcam's settings, kept.** Brightness, exposure, white balance, focus and zoom
   as sliders, remembered and set again whenever the webcam is plugged in.
 - **Stays out of the way.** Until an app actually uses a camera, it needs about 40 MB of
@@ -56,8 +56,7 @@ The same portrait with two different backgrounds. Or keep the blur:
 | :---: | :---: | :---: |
 | Blur on | A camera is in use | Blur off |
 
-Left-click the icon to turn the blur on or off for all webcams. Right-click opens the
-menu.
+Left-click the icon to open the background window. Right-click opens the menu.
 
 ## The tray menu
 
@@ -78,13 +77,28 @@ menu.
 
 ## Background image
 
-Instead of blurring the background, you can show a picture behind you. In the tray
-menu, open *Background*:
+Open **Webcam Blur** from the application menu or click its tray icon. The window
+shows your selected background, recent photos, and the virtual camera name to select
+in your call app. Click **Choose photo…** to apply a picture. Choosing a photo also
+turns the effect on. **Blur** returns to blur; **No effect** shows your original camera.
 
-- **Blur** goes back to the blur.
-- **The last 5 images you used** are listed by file name. One click switches to one.
-- **Choose image…** opens a file picker.
-- **Clear recent** empties the list.
+You can also control it from a terminal, including while a call is running:
+
+```sh
+webcam-blur --background "$HOME/Pictures/my-background.jpg"
+webcam-blur --blur
+webcam-blur --off
+webcam-blur --status
+webcam-blur
+```
+
+`--background` remembers the photo and starts the desktop app if needed. Paths with
+spaces work when quoted. Invalid images are rejected without changing your current
+background. `--status` prints JSON and does not start the app. With no arguments,
+the command opens the window of the existing app. `--tray` starts quietly at login.
+**Ctrl+Q** or **Quit (Ctrl+Q)** closes the whole program and releases the camera.
+Closing the window with its title-bar close button keeps it running in the tray.
+The tray menu also offers recent photos and *Clear recent*.
 
 Details:
 
@@ -121,16 +135,18 @@ sets them again whenever the webcam is plugged in or the app starts.
 ## Getting started
 
 1. **Install it.** On Arch: add the package repository and run
-   `sudo pacman -Sy webcam-virtual-background` (see [Installation](#installation)).
+   `sudo pacman -Syu webcam-virtual-background` (see [Installation](#installation)).
    Other systems: see [Installation](#installation) below.
-2. **Start "Webcam Blur"** from your applications menu. A webcam icon appears in the
-   tray. Tick *Start at login* to have it every time.
+2. **Open "Webcam Blur"** from your applications menu. Click **Choose photo…** in
+   the window to apply a photo immediately, or choose **Blur** or **No effect**.
+   Tick *Start at login* to keep it ready after you restart. Closing the window
+   keeps your camera running in the tray.
 3. **In your video app, select the camera ending in "(blur)"** instead of your
    webcam. That's it.
 
 The icon's lens turns blue when the blur is on, and a red dot appears while an app is
-using a camera. To use a picture instead of the blur, open the tray menu, then
-*Background*, then *Choose image…*.
+using a camera. Reopen Webcam Blur at any time to change your photo. Your last
+choice is saved for the next call.
 
 ## Questions
 
@@ -198,7 +214,7 @@ Server = https://github.com/asloth/webcam-blur/releases/download/repo
 Then install it:
 
 ```sh
-sudo pacman -Sy webcam-virtual-background
+sudo pacman -Syu webcam-virtual-background
 ```
 
 Updates come with the rest of the system, through `sudo pacman -Syu`. If pacman asks which
