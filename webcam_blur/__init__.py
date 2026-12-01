@@ -1,3 +1,3 @@
-"""Background blur for any webcam, as virtual cameras usable in every app."""
+"""Virtual Background Webcam: background blur or image for any webcam, in every app."""
 
-__version__ = "0.4.1"
+__version__ = "0.5.0"

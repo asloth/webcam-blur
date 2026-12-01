@@ -6,13 +6,12 @@ import shlex
 import shutil
 import signal
 import sys
-import time
 import traceback
 from pathlib import Path
 
 from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer
 from PyQt6.QtGui import QAction, QActionGroup, QColor, QIcon, QPainter, QPen, QPixmap
-from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+from PyQt6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from . import cli, gpucheck, i18n, models
 from .config import QUALITIES, STRENGTHS, Config
@@ -20,9 +19,21 @@ from .i18n import number, tr
 from .manager import Manager
 from .resources import ResourceMeter
 from .settings import SettingsWindow
-from .controls import Controls, ControlServer, add_quit_shortcut
+from .controls import Controls, ControlServer, add_close_shortcut
 
-AUTOSTART = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "autostart" / "webcam-blur.desktop"
+AUTOSTART_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "autostart"
+AUTOSTART = AUTOSTART_DIR / "virtual-background-webcam.desktop"
+LEGACY_AUTOSTART = AUTOSTART_DIR / "webcam-blur.desktop"
+APP_ICON_PATH = Path(__file__).resolve().parent / "data" / "icon.svg"
+
+
+def app_icon():
+    """Application icon for windows and taskbar."""
+    if APP_ICON_PATH.is_file():
+        icon = QIcon(str(APP_ICON_PATH))
+        if not icon.isNull():
+            return icon
+    return webcam_icon(QColor(232, 238, 248), True, False)
 
 
 def webcam_icon(fg, blur_on, live):
@@ -55,7 +66,7 @@ def engine_text(engine):
 
 
 def camera_state(worker):
-    """("blur on" / "blur off", "idle" / "in use, GPU" / error) of one webcam."""
+    """("on" / "off", "idle" / "in use, GPU" / error) of one webcam."""
     if worker.error:
         status = tr("status.error", error=tr(worker.error))
     elif worker.in_use:
@@ -91,9 +102,32 @@ class Tray:
         self.resource_timer = QTimer(interval=2000, timeout=self.update_resources)
         self.resource_timer.start()
         self.refresh()
-        self.tray.show()
-        if manager.error:
-            self.tray.showMessage(tr("app.name"), manager.error, QSystemTrayIcon.MessageIcon.Warning)
+        self._tray_checks = 0
+        self._tray_timer = QTimer(interval=2000, timeout=self._ensure_tray_visible)
+        self._ensure_tray_visible()
+
+    def _ensure_tray_visible(self):
+        """Show the tray icon as soon as a system tray exists, without blocking startup."""
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            if not self.tray.isVisible():
+                self.tray.show()
+                if self.manager.error:
+                    self.tray.showMessage(tr("app.name"), self.manager.error, QSystemTrayIcon.MessageIcon.Warning)
+            self._tray_timer.stop()
+            return
+        self._tray_checks += 1
+        if self._tray_checks == 1:
+            self._tray_timer.start()
+        elif self._tray_checks >= 60:
+            self._tray_timer.stop()
+
+    def set_option(self, key, value):
+        """Update a global setting, wake live workers immediately, and sync all UI."""
+        self.config[key] = value
+        if hasattr(self.manager, "notify_workers"):
+            self.manager.notify_workers()
+        self.build_menu()
+        self.refresh()
 
     def build_menu(self):
         """(Re)build the menu; needed whenever the webcams or their mode lists change."""
@@ -110,7 +144,7 @@ class Tray:
         for key in STRENGTHS:
             act = QAction(tr(f"strength.{key}"), sub, checkable=True)
             act.setChecked(self.config["strength"] == key)
-            act.triggered.connect(lambda _=False, k=key: self.config.__setitem__("strength", k))
+            act.triggered.connect(lambda _=False, k=key: self.set_option("strength", k))
             group.addAction(act)
             sub.addAction(act)
 
@@ -145,26 +179,40 @@ class Tray:
         for key in QUALITIES:
             act = QAction(tr(f"quality.{key}"), sub, checkable=True)
             act.setChecked(self.config["quality"] == key)
-            act.triggered.connect(lambda _=False, k=key: self.config.__setitem__("quality", k))
+            act.triggered.connect(lambda _=False, k=key: self.set_option("quality", k))
             group.addAction(act)
             sub.addAction(act)
         if gpu_ok:
             act = m.addAction(tr("menu.use_gpu"))
             act.setCheckable(True)
             act.setChecked(self.config["use_gpu"])
-            act.toggled.connect(lambda on: self.config.__setitem__("use_gpu", on))
+            act.toggled.connect(lambda on: self.set_option("use_gpu", on))
         elif gpucheck.gpu_support.state == "no_ncnn":
             m.addAction(tr("menu.use_gpu_needs_ncnn")).setEnabled(False)
 
         m.addSeparator()
         act = m.addAction(tr("menu.autostart"))
         act.setCheckable(True)
-        act.setChecked(AUTOSTART.exists())
-        act.toggled.connect(set_autostart)
+        act.setChecked(is_autostart_enabled())
+        act.toggled.connect(self.toggle_autostart)
         self.resources = m.addAction("")
         self.resources.setEnabled(False)
         self.update_resources(sample=False)
-        m.addAction(tr("menu.quit"), self.app.quit)
+        m.addAction(tr("menu.stop_camera"), self.stop_camera)
+
+    def toggle_autostart(self, on):
+        set_autostart(on)
+        self.controls.refresh()
+
+    def stop_camera(self):
+        if any(w.in_use for w in self.manager.workers.values()):
+            answer = QMessageBox.question(
+                self.controls.window, tr("menu.stop_camera"), tr("panel.stop_warning"),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel)
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        self.app.quit()
 
     def set_background(self, path):
         reply = self.controls.handle({"action": "background" if path else "blur", "path": path})
@@ -174,6 +222,7 @@ class Tray:
     def clear_recent_backgrounds(self):
         self.config["recent_backgrounds"] = []  # the current background stays
         self.build_menu()
+        self.controls.refresh()
 
     def choose_background(self):
         self.controls.open()
@@ -182,12 +231,15 @@ class Tray:
     def set_camera(self, key, setting, value):
         self.config.camera(key)[setting] = value
         self.config.save()
+        if hasattr(self.manager, "notify_workers"):
+            self.manager.notify_workers()
         self.refresh()
 
     def open_settings(self):
         if self.settings is None:
             self.settings = SettingsWindow(self.manager, self.config, self.set_camera, camera_status)
-            add_quit_shortcut(self.settings, self.app.quit)
+            self.settings.setWindowIcon(app_icon())
+            add_close_shortcut(self.settings)
         self.settings.open()
 
     def on_activated(self, reason):
@@ -216,8 +268,11 @@ class Tray:
     def update_resources(self, sample=True):
         if sample or self.usage is None:
             self.usage = self.meter.sample()
+        text = resources_text(self.usage)
         if self.resources is not None:
-            self.resources.setText(resources_text(self.usage))
+            self.resources.setText(text)
+        if self.controls.window is not None and self.controls.window.isVisible():
+            self.controls.window.set_resources(text)
 
 
 def size_text(n):
@@ -235,19 +290,24 @@ def resources_text(usage):
 
 def launch_command():
     """Command line that starts this app, for the autostart entry."""
-    exe = shutil.which("webcam-blur")
+    exe = shutil.which("virtual-background-webcam") or shutil.which("webcam-blur")
     if exe:
         return f"{shlex.quote(exe)} --tray"
     root = Path(__file__).resolve().parent.parent  # running from a source checkout
     return f"env PYTHONPATH={shlex.quote(str(root))} {shlex.quote(sys.executable)} -m webcam_blur --tray"
 
 
+def is_autostart_enabled():
+    return AUTOSTART.exists() or LEGACY_AUTOSTART.exists()
+
+
 def set_autostart(on):
+    LEGACY_AUTOSTART.unlink(missing_ok=True)
     if on:
         AUTOSTART.parent.mkdir(parents=True, exist_ok=True)
         AUTOSTART.write_text(
             "[Desktop Entry]\nType=Application\n"
-            f"Name={tr('app.name')}\nExec={launch_command()}\nIcon=camera-web\n"
+            f"Name={tr('app.name')}\nExec={launch_command()}\nIcon=virtual-background-webcam\n"
             "Terminal=false\nX-GNOME-Autostart-enabled=true\n")
     else:
         AUTOSTART.unlink(missing_ok=True)
@@ -260,6 +320,7 @@ def single_instance():
     try:
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
+        f.close()
         return None
     return f
 
@@ -273,50 +334,39 @@ def main(argv=None):
     sys.excepthook = log_exception
     args = cli.arguments(argv)
     message = cli.message_for(args)
-    if any((args.background is not None, args.blur, args.off, args.status)):
+    if not args.service:
         try:
-            return cli.send_command(message)
+            return cli.send_command(message, quiet=args.tray)
         except (OSError, ValueError) as error:
             print(str(error), file=sys.stderr)
             return 1
     lock = single_instance()
     if lock is None:
-        if args.tray:
-            return 0
-        try:
-            return cli.send_command(message)
-        except (OSError, ValueError) as error:
-            print(str(error), file=sys.stderr)
-            return 1
+        return 0
     config = Config()
     i18n.setup(config["language"])
     models.ensure_models()
 
     app = QApplication([sys.argv[0]])
-    app.setApplicationName("webcam-blur")
+    app.setApplicationName("virtual-background-webcam")
     app.setApplicationDisplayName(tr("app.name"))
-    app.setDesktopFileName("webcam-blur")
+    app.setDesktopFileName("virtual-background-webcam")
+    app.setWindowIcon(app_icon())
     app.setQuitOnLastWindowClosed(False)
     signal.signal(signal.SIGINT, lambda *_: app.quit())
     signal.signal(signal.SIGTERM, lambda *_: app.quit())
-
-    # Right after login the panel may not be ready yet.
-    for _ in range(60):
-        if QSystemTrayIcon.isSystemTrayAvailable():
-            break
-        time.sleep(0.5)
 
     manager = Manager(config)
     tray = Tray(app, manager, config)
     server = ControlServer(cli.socket_path(), tray.controls.handle)
     manager.start()
-    if not args.tray:
-        tray.controls.open()
     gpucheck.gpu_support.check(on_done=manager.changed.emit)
     # Let Python handle SIGINT/SIGTERM while Qt's event loop runs.
     tick = QTimer(interval=500, timeout=lambda: None)
     tick.start()
     rc = app.exec()
+    if tray.controls.window is not None:
+        tray.controls.window.stop_preview()
     manager.shutdown()
     server.close()
     del tray, lock

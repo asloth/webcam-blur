@@ -1,21 +1,21 @@
 # Maintainer: asloth <https://github.com/asloth>
 # Contributor: JiPaix <https://github.com/JiPaix> (original author)
-pkgname=webcam-virtual-background
-_name=webcam-blur  # the repository, the Python package and the command keep this name
-pkgver=0.4.1
+pkgname=virtual-background-webcam
+_name=webcam-blur  # repository and Python module name
+pkgver=0.5.0
 pkgrel=1
-pkgdesc="Background blur or background image for any webcam, as virtual cameras usable in every app (tray toggle, GPU accelerated)"
+pkgdesc="Virtual background or blur for any webcam, usable in every Linux app (live preview, tray, GPU accelerated)"
 arch=('any')
 url="https://github.com/asloth/webcam-blur"
 license=('GPL-3.0-or-later')
-depends=('python' 'python-numpy' 'python-onnxruntime' 'python-opencv' 'python-pyqt6' 'python-pyudev')
+depends=('python' 'python-numpy' 'python-onnxruntime' 'python-opencv' 'python-pyqt6' 'python-pyudev' 'V4L2LOOPBACK-MODULE')
 makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel')
 optdepends=('ncnn: GPU acceleration with Vulkan (AMD, NVIDIA, Intel)'
-            'vulkan-driver: GPU acceleration (vulkan-radeon, vulkan-intel, nvidia-utils; usually installed)'
-            'v4l2loopback-dkms: if your kernel does not ship the v4l2loopback module')
-install=webcam-virtual-background.install
-provides=('webcam-blur')
-conflicts=('webcam-blur')
+            'vulkan-driver: GPU acceleration (vulkan-radeon, vulkan-intel, nvidia-utils; usually installed)')
+install=virtual-background-webcam.install
+provides=('webcam-blur' 'webcam-virtual-background')
+conflicts=('webcam-blur' 'webcam-virtual-background')
+replaces=('webcam-virtual-background')
 _models="https://github.com/PeterL1n/RobustVideoMatting/releases/download/v1.0.0"
 _ncnn="https://github.com/JiPaix/webcam-blur/releases/download/ncnn-models-1"  # the same models converted for ncnn (GPU)
 source=("$_name-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"
@@ -25,7 +25,7 @@ source=("$_name-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"
         "$_ncnn/rvm_mobilenetv3.ncnn.bin"
         "$_ncnn/rvm_resnet50.ncnn.param"
         "$_ncnn/rvm_resnet50.ncnn.bin")
-sha256sums=('9059be31f488b68402c9bc2697badd2db01d7bee471e59edccba8650bf2f0c7b'
+sha256sums=('SKIP'
             '88d4531297118f595bf2fd60f6f566aec2e559393802d1f436c380f0cbbd2828'
             '25db300fcb6ee27f941a1b52c97856e8d1f13c7f35817f81a612f89af0e8a85c'
             '7064b3781bc7652d01e10fc5684349fb4c0df700a4841b032835fbd15275d8d5'
@@ -44,7 +44,14 @@ package() {
   install -Dm644 data/60-webcam-blur.rules "$pkgdir/usr/lib/udev/rules.d/60-webcam-blur.rules"
   install -Dm644 data/modprobe.conf "$pkgdir/usr/lib/modprobe.d/webcam-blur.conf"
   install -Dm644 data/modules-load.conf "$pkgdir/usr/lib/modules-load.d/webcam-blur.conf"
-  install -Dm644 data/webcam-blur.desktop "$pkgdir/usr/share/applications/webcam-blur.desktop"
-  install -Dm644 -t "$pkgdir/usr/share/$_name/models" \
+  install -Dm644 data/virtual-background-webcam.desktop \
+    "$pkgdir/usr/share/applications/virtual-background-webcam.desktop"
+  install -Dm644 data/virtual-background-webcam.svg \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/virtual-background-webcam.svg"
+  install -Dm644 data/io.github.asloth.virtual_background_webcam.metainfo.xml \
+    "$pkgdir/usr/share/metainfo/io.github.asloth.virtual_background_webcam.metainfo.xml"
+  install -Dm644 data/virtual-background-webcam.service \
+    "$pkgdir/usr/lib/systemd/user/virtual-background-webcam.service"
+  install -Dm644 -t "$pkgdir/usr/share/$pkgname/models" \
     "$srcdir"/rvm_{mobilenetv3_fp32,resnet50_fp32}.onnx "$srcdir"/rvm_{mobilenetv3,resnet50}.ncnn.{param,bin}
 }

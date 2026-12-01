@@ -161,19 +161,25 @@ class RvmNet:
                                               w, h, frame.strides[0], self.width, self.height, None)
         lib.ncnn_mat_substract_mean_normalize(src, None, NORM)
         ex = lib.ncnn_extractor_create(self.net)
+        pha = ctypes.c_void_p()
+        new_states = []
         try:
             lib.ncnn_extractor_input(ex, b"in0", src)
             for i, state in enumerate(self.states, 1):
                 lib.ncnn_extractor_input(ex, f"in{i}".encode(), state)
-            pha = ctypes.c_void_p()
             if lib.ncnn_extractor_extract(ex, b"out1", ctypes.byref(pha)):
                 raise RuntimeError("ncnn inference failed")
-            new_states = []
             for i in range(2, 6):  # out2..out5: the next recurrent state
                 m = ctypes.c_void_p()
                 if lib.ncnn_extractor_extract(ex, f"out{i}".encode(), ctypes.byref(m)):
                     raise RuntimeError("ncnn inference failed")
                 new_states.append(m.value)
+        except Exception:
+            if pha.value:
+                lib.ncnn_mat_destroy(pha)
+            for m in new_states:
+                lib.ncnn_mat_destroy(m)
+            raise
         finally:
             lib.ncnn_extractor_destroy(ex)
             lib.ncnn_mat_destroy(src)

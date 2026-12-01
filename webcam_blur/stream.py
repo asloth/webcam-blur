@@ -57,8 +57,23 @@ def fit_cover(image, w, h):
 
 def load_background(path, w, h):
     """The background image at ``path`` fitted to w x h, or None if it cannot be read."""
+    if not path:
+        return None
     try:
-        image = cv2.imread(path, cv2.IMREAD_COLOR) if path else None
+        lower = str(path).lower()
+        if lower.endswith((".png", ".webp")):
+            image = cv2.imread(path, cv2.IMREAD_UNCHANGED)
+            if image is not None and image.ndim == 3 and image.shape[2] == 4:
+                alpha = image[:, :, 3:4].astype(np.float32) / 255.0
+                backdrop = np.array([36.0, 28.0, 24.0], dtype=np.float32)
+                image = np.clip(image[:, :, :3].astype(np.float32) * alpha + backdrop * (1.0 - alpha),
+                                0, 255).astype(np.uint8)
+            elif image is not None and image.ndim == 2:
+                image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
+            elif image is not None and image.ndim == 3 and image.shape[2] > 3:
+                image = image[:, :, :3]
+        else:
+            image = cv2.imread(path, cv2.IMREAD_COLOR)
         return None if image is None else fit_cover(image, w, h)
     except (cv2.error, MemoryError):
         return None
@@ -137,7 +152,7 @@ def send(**message):
     print(json.dumps(message), flush=True)
 
 
-def run(camera, out, mode, settings, stop):
+def run(camera, out, mode, settings, stop, settings_dirty=None):
     w, h = mode.width, mode.height
     cap = cv2.VideoCapture(camera, cv2.CAP_V4L2)
     gpu = None
@@ -155,15 +170,20 @@ def run(camera, out, mode, settings, stop):
         engine = None
         next_check = 0.0
         a, frame_no, interval = None, 0, 1
+        was_blur = False
         backgrounds = BackgroundLoader(w, h)
         frames, counted_since, fps, busy = 0, time.monotonic(), mode.fps, 0.0
         model_time = rest_time = 0.0  # moving averages, seconds per frame
         while not stop.is_set():
             now = time.monotonic()
-            if now >= next_check:
-                next_check = now + 1.0
+            dirty = settings_dirty is not None and settings_dirty.is_set()
+            if now >= next_check or dirty:
+                if dirty:
+                    settings_dirty.clear()
+                if now >= next_check:
+                    next_check = now + 1.0
                 quality, use_gpu = settings.get("quality", "low"), settings.get("gpu", False)
-                if frames >= 10:
+                if frames >= 10 and not dirty:
                     elapsed = now - counted_since
                     fps, load = frames / elapsed, busy / elapsed
                     frames, counted_since, busy = 0, now, 0.0
@@ -198,7 +218,13 @@ def run(camera, out, mode, settings, stop):
             frames += 1
             if frame.shape[1] != w or frame.shape[0] != h:
                 frame = cv2.resize(frame, (w, h))
-            if settings["blur"]:
+            blur_on = bool(settings["blur"])
+            if blur_on:
+                if not was_blur:
+                    a = None
+                    frame_no = 0
+                    if cpu is not None:
+                        cpu.reset()
                 if a is None or frame_no % interval == 0:
                     matting_started = time.monotonic()
                     a = gpu.alpha(frame) if gpu is not None and gpu.ready() else None
@@ -221,6 +247,7 @@ def run(camera, out, mode, settings, stop):
                     frame = replace_background(frame, a, background)
                 else:  # blur, also while the image loads the first time or cannot be read
                     frame = blur_background(frame, a, settings["sigma"])
+            was_blur = blur_on
             out.write(frame)
             spent = time.monotonic() - started
             busy += spent
@@ -236,6 +263,7 @@ def main():
     init = json.loads(sys.stdin.readline())
     settings = dict(init["settings"])
     stop = threading.Event()
+    settings_dirty = threading.Event()
 
     def read_commands():
         for line in sys.stdin:
@@ -243,13 +271,14 @@ def main():
             if message.get("stop"):
                 break
             settings.update(message)
+            settings_dirty.set()
         stop.set()  # asked to stop, or the tray went away (end of stdin)
 
     threading.Thread(target=read_commands, daemon=True).start()
     mode = v4l2.Mode(**init["mode"])
     out = v4l2.LoopbackOutput.attach(init["fd"], mode.width, mode.height)
     try:
-        run(init["camera"], out, mode, settings, stop)
+        run(init["camera"], out, mode, settings, stop, settings_dirty=settings_dirty)
     except StreamError as e:
         send(error=str(e))
         sys.exit(2)

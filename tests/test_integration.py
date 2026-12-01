@@ -32,7 +32,7 @@ pytestmark = [pytest.mark.v4l2, pytest.mark.usefixtures("models")]
 
 CONSUMER = Path(__file__).parent / "consumer.py"
 MIN_FPS = float(os.environ.get("WEBCAM_BLUR_TEST_MIN_FPS", "10"))
-LABEL = "Test Cam (blur)"
+LABEL = "Test Cam (virtual)"
 
 
 def wait_for(condition, timeout, interval=0.1):
@@ -121,7 +121,7 @@ class FakeWebcam:
         wait_for(lambda: self.control.remove(self.nr), 10, 0.5)
 
 
-TEST_LABELS = (LABEL, "Second Cam (blur)", "webcam-blur test input", "webcam-blur probe",
+TEST_LABELS = (LABEL, "Second Cam (virtual)", "webcam-blur test input", "webcam-blur probe",
                "webcam-blur hotplug probe")
 
 
@@ -383,15 +383,47 @@ def test_virtual_camera_in_use_is_removed_once_released(pipeline, tmp_path):
 def test_leftover_virtual_camera_is_reused(qt_app, control, webcam, tmp_path):
     from webcam_blur.manager import Manager
     cam = Camera(key="second-cam", name="Second Cam", path=webcam.path)
-    leftover = control.add("Second Cam (blur)")
+    leftover = control.add("Second Cam (virtual)")
     manager = Manager(Config(tmp_path / "config.json"), scan=lambda: {cam.key: cam})
     try:
         manager.start()
         assert manager.workers[cam.key].device_nr == leftover
-        assert list(control.devices().values()).count("Second Cam (blur)") == 1
+        assert list(control.devices().values()).count("Second Cam (virtual)") == 1
     finally:
         manager.shutdown()
-    assert "Second Cam (blur)" not in labels(control)
+    assert "Second Cam (virtual)" not in labels(control)
+
+
+def test_ctrl_q_keeps_the_same_live_stream(pipeline, qt_app, tmp_path):
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtTest import QTest
+
+    from webcam_blur.controls import Controls
+
+    qt_app.setQuitOnLastWindowClosed(False)
+    tray = SimpleNamespace(app=qt_app, manager=pipeline.manager, config=pipeline.config,
+                           build_menu=lambda: None, refresh=lambda: None, open_settings=lambda: None)
+    controls = Controls(tray)
+    worker = worker_of(pipeline)
+    out = tmp_path / "after-close.npy"
+    consumer = start_consumer(worker.output_path, 5, out)
+    try:
+        assert wait_for(lambda: worker.proc is not None and worker.in_use, 10)
+        stream = worker.proc
+        controls.open()
+        QTest.qWait(30)
+        QTest.keyClick(controls.window, Qt.Key.Key_Q, Qt.KeyboardModifier.ControlModifier)
+        qt_app.processEvents()
+        assert not controls.window.isVisible()
+        assert worker.proc is stream and stream.poll() is None
+        stats, frame = finish_consumer(consumer, out)
+        assert stats["frames"] > 10 and frame is not None and frame.std() > 1
+        assert worker.proc is stream, "closing controls must not restart or stop the stream"
+    finally:
+        controls.window.close() if controls.window is not None else None
+        if consumer.poll() is None:
+            consumer.terminate()
+            consumer.wait(10)
 
 
 def test_shutdown_removes_virtual_cameras(pipeline):

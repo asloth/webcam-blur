@@ -13,6 +13,7 @@ QUALITIES = ("low", "standard", "high")  # see models.QUALITY_MODELS and matting
 MAX_RECENT = 5
 
 DEFAULTS = {
+    "enabled": True,    # default effect state for newly seen cameras
     "strength": "medium",
     "use_gpu": False,   # Low quality is as light on the CPU, without the GPU stack's memory
     "quality": "low",
@@ -70,6 +71,8 @@ class Config:
         except (OSError, ValueError):
             data = {}
         self.data = {**copy.deepcopy(DEFAULTS), **_migrate(data)}
+        if not isinstance(self.data["enabled"], bool):
+            self.data["enabled"] = DEFAULTS["enabled"]
         if self.data["strength"] not in STRENGTHS:
             self.data["strength"] = DEFAULTS["strength"]
         if self.data["quality"] not in QUALITIES:
@@ -90,7 +93,7 @@ class Config:
         cam = self.data["cameras"].setdefault(key, {})
         for k, v in CAMERA_DEFAULTS.items():
             if k not in cam:
-                cam[k] = copy.deepcopy(v)  # not one "controls" dict shared by all cameras
+                cam[k] = self.data["enabled"] if k == "blur" else copy.deepcopy(v)
         return cam
 
     def save(self):

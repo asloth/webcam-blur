@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Virtual Background Webcam
+Name[fr]=Arrière-plan virtuel webcam
+Name[es]=Fondo virtual para webcam
+Comment=Blur or replace your webcam background in every app
+Comment[fr]=Floutez ou remplacez l'arrière-plan de votre webcam dans toutes les applications
+Comment[es]=Desenfoca o reemplaza el fondo de tu cámara en cualquier aplicación
+Exec=virtual-background-webcam
+Icon=virtual-background-webcam
+StartupWMClass=virtual-background-webcam
+Terminal=false
+Categories=AudioVideo;Video;Utility;
+Keywords=webcam;camera;blur;background;virtual;zoom;discord;meet;

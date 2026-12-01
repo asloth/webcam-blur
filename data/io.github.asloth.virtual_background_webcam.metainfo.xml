@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.asloth.virtual_background_webcam</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Virtual Background Webcam</name>
+  <summary>Blur or replace your webcam background in every Linux app</summary>
+  <description>
+    <p>
+      Virtual Background Webcam creates a virtual camera for each of your webcams so you can blur
+      your background or place any photo behind you in Zoom, Teams, Google Meet, Discord, Slack,
+      OBS, Firefox, Chrome, and any other video app.
+    </p>
+    <p>
+      Processing runs locally on your machine using Robust Video Matting (CPU or optional Vulkan
+      GPU acceleration via ncnn), stays idle with zero camera usage when no app is reading, and
+      keeps your camera controls remembered across unplugs.
+    </p>
+  </description>
+  <launchable type="desktop-id">virtual-background-webcam.desktop</launchable>
+  <url type="homepage">https://github.com/asloth/webcam-blur</url>
+  <url type="bugtracker">https://github.com/asloth/webcam-blur/issues</url>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Video</category>
+    <category>Utility</category>
+  </categories>
+  <provides>
+    <binary>virtual-background-webcam</binary>
+    <binary>webcam-blur</binary>
+  </provides>
+  <releases>
+    <release version="0.5.0" date="2026-11-30"/>
+  </releases>
+</component>

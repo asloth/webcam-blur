@@ -38,13 +38,19 @@ class CameraWorker(threading.Thread):
         self.engine = ""   # gpu | cpu | gpu_starting | gpu_error:… | no_gpu | no_ncnn
         self.error = None  # translation key or message
         self.stop_evt = threading.Event()
+        self.wake_evt = threading.Event()
 
     @property
     def output_path(self):
         return f"/dev/video{self.device_nr}"
 
+    def notify(self):
+        """Wake the supervisor loop immediately so config/mode changes apply without delay."""
+        self.wake_evt.set()
+
     def stop(self, timeout=8):
         self.stop_evt.set()
+        self.wake_evt.set()
         self.join(timeout)
 
     def run(self):
@@ -87,7 +93,8 @@ class CameraWorker(threading.Thread):
                     # Readers can overwrite the advertised rate (it is shared, and e.g. OpenCV
                     # requests 30 fps on open): restore it for the next app.
                     out.set_fps(mode.fps)
-                    self.stop_evt.wait(1.0)
+                    self.wake_evt.wait(1.0)
+                    self.wake_evt.clear()
                     continue
                 self.stream(out, mode)
         finally:
@@ -132,7 +139,12 @@ class CameraWorker(threading.Thread):
             self.in_use = True
             self.on_change()
             last_reader = time.monotonic()
-            while not self.stop_evt.wait(1.0):
+            last_poll = last_reader
+            while not self.stop_evt.is_set():
+                self.wake_evt.wait(1.0)
+                self.wake_evt.clear()
+                if self.stop_evt.is_set():
+                    break
                 if proc.poll() is not None:
                     reader.join(1)
                     if errors:
@@ -143,10 +155,12 @@ class CameraWorker(threading.Thread):
                     self._send(proc, current)
                     sent = current
                 now = time.monotonic()
-                if v4l2.readers_of(self.output_path, exclude=(proc.pid,)) > 0:
-                    last_reader = now
-                elif now - last_reader > IDLE_GRACE:
-                    return
+                if now - last_poll >= 0.8:
+                    last_poll = now
+                    if v4l2.readers_of(self.output_path, exclude=(proc.pid,)) > 0:
+                        last_reader = now
+                    elif now - last_reader > IDLE_GRACE:
+                        return
         finally:
             self._send(proc, {"stop": True})
             try:

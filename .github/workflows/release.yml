@@ -1,11 +1,10 @@
 name: release
 
-# Push a tag like v0.4.0 (matching webcam_blur.__version__) to publish that version:
-# the Arch package is built and checked from the release tarball, and a GitHub release
-# is created with the package, its PKGBUILD and the notes in packaging/release-notes/,
-# the package is added to the pacman repository (the "repo" release), and the
-# PKGBUILD is pushed to the AUR package webcam-virtual-background (the AUR's
-# webcam-blur is the upstream package). The AUR step needs the AUR_SSH_PRIVATE_KEY secret.
+# Push a tag like v0.5.0 (matching webcam_blur.__version__) to publish that version:
+# - Builds and checks the Arch package (virtual-background-webcam) from the release tarball
+# - Optionally GPG-signs the package and pacman database when PACMAN_GPG_PRIVATE_KEY is set
+# - Creates a GitHub release with the package, PKGBUILD, install script and release notes
+# - Updates the pacman repository on the "repo" release and prunes older versions
 
 on:
   push:
@@ -15,15 +14,16 @@ permissions:
   contents: write
 
 jobs:
-  aur:
+  pacman-release:
     runs-on: ubuntu-24.04
     container: archlinux:base-devel
     steps:
       - name: Tools and dependencies
         run: |
-          pacman -Syu --noconfirm --needed git openssh github-cli namcap \
+          pacman -Syu --noconfirm --needed git github-cli namcap gnupg \
             python-build python-installer python-setuptools python-wheel \
-            python-numpy python-opencv python-onnxruntime-cpu python-pyqt6 python-pyudev
+            python-numpy python-opencv python-onnxruntime-cpu python-pyqt6 python-pyudev \
+            v4l2loopback-dkms
 
       - uses: actions/checkout@v4
 
@@ -45,7 +45,7 @@ jobs:
                  -e "0,/^sha256sums=('[^']*'/s//sha256sums=('$sum'/" PKGBUILD
           grep -E "^(pkgver|pkgrel|sha256sums)" -A1 PKGBUILD
 
-      - name: Build and check, as an AUR user would
+      - name: Build and verify package
         run: |
           useradd -m builder
           chown -R builder .
@@ -54,32 +54,6 @@ jobs:
           namcap PKGBUILD
           namcap ./*.pkg.tar.zst | tee namcap.txt
           ! grep -E ' E:' namcap.txt
-          sudo -u builder makepkg --printsrcinfo > .SRCINFO
-          cat .SRCINFO
-
-      - name: Publish to the AUR
-        env:
-          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-        run: |
-          [ -n "$AUR_SSH_PRIVATE_KEY" ] || { echo "No AUR_SSH_PRIVATE_KEY secret: not publishing to the AUR."; exit 0; }
-          install -d -m 700 ~/.ssh
-          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > ~/.ssh/aur
-          chmod 600 ~/.ssh/aur
-          # Pinned host key, as published on https://aur.archlinux.org
-          echo "aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN" > ~/.ssh/known_hosts
-          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/aur -o IdentitiesOnly=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o StrictHostKeyChecking=yes"
-          git clone ssh://aur@aur.archlinux.org/webcam-virtual-background.git aur
-          cp packaging/arch/PKGBUILD packaging/arch/webcam-virtual-background.install packaging/arch/.SRCINFO aur/
-          cd aur
-          git config user.name "asloth"
-          git config user.email "asloth@users.noreply.github.com"
-          git add PKGBUILD webcam-virtual-background.install .SRCINFO
-          if git diff --cached --quiet; then
-            echo "The AUR already has this version."
-          else
-            git commit -m "Update to $VERSION"
-            git push origin HEAD:master
-          fi
 
       - name: GitHub release
         env:
@@ -88,24 +62,57 @@ jobs:
           notes=packaging/release-notes/v$VERSION.md
           if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --title "Webcam Blur $VERSION" "$@"
+            || gh release create "$GITHUB_REF_NAME" --title "Virtual Background Webcam $VERSION" "$@"
           gh release upload "$GITHUB_REF_NAME" --clobber \
-            packaging/arch/*.pkg.tar.zst packaging/arch/PKGBUILD packaging/arch/webcam-virtual-background.install
+            packaging/arch/*.pkg.tar.zst packaging/arch/PKGBUILD packaging/arch/virtual-background-webcam.install
 
       - name: Update the pacman repository
         env:
           GH_TOKEN: ${{ github.token }}
+          PACMAN_GPG_PRIVATE_KEY: ${{ secrets.PACMAN_GPG_PRIVATE_KEY }}
+          PACMAN_GPG_PASSPHRASE: ${{ secrets.PACMAN_GPG_PASSPHRASE }}
         run: |
           # The repository is the assets of the "repo" release: asloth.db, asloth.files and
           # the packages. pacman downloads them from releases/download/repo.
+          gh release view repo >/dev/null 2>&1 \
+            || gh release create repo --title "Arch Linux Pacman Repository" \
+                 --notes "Pacman repository for Virtual Background Webcam."
           mkdir repo && cd repo
           gh release download repo --pattern 'asloth.*' || true
           [ -f asloth.db ] && mv asloth.db asloth.db.tar.gz && mv asloth.files asloth.files.tar.gz
           cp ../packaging/arch/*.pkg.tar.zst .
-          repo-add asloth.db.tar.gz ./*.pkg.tar.zst
+          pkgfile=$(basename ./*.pkg.tar.zst)
+          upload_files=(asloth.db asloth.files "$pkgfile")
+
+          if [ -n "$PACMAN_GPG_PRIVATE_KEY" ]; then
+            export GNUPGHOME=$(mktemp -d)
+            chmod 700 "$GNUPGHOME"
+            printf '%s\n' "$PACMAN_GPG_PRIVATE_KEY" | gpg --batch --import
+            KEY_ID=$(gpg --list-secret-keys --with-colons | awk -F: '/^sec:/ {print $5; exit}')
+            gpg --batch --yes --pinentry-mode loopback \
+              ${PACMAN_GPG_PASSPHRASE:+--passphrase "$PACMAN_GPG_PASSPHRASE"} \
+              --detach-sign --armor --output "$pkgfile.sig" -u "$KEY_ID" "$pkgfile"
+            gpg --export --armor "$KEY_ID" > asloth.gpg
+            repo-add --remove --sign --key "$KEY_ID" asloth.db.tar.gz "$pkgfile"
+            cp asloth.db.tar.gz.sig asloth.db.sig
+            cp asloth.files.tar.gz.sig asloth.files.sig
+            upload_files+=(asloth.db.sig asloth.files.sig "$pkgfile.sig" asloth.gpg)
+          else
+            repo-add --remove asloth.db.tar.gz "$pkgfile"
+          fi
+
           rm -f asloth.db asloth.files
           cp asloth.db.tar.gz asloth.db && cp asloth.files.tar.gz asloth.files
-          gh release upload repo --clobber asloth.db asloth.files ./*.pkg.tar.zst
+
+          # Remove superseded versions of this package from the repo release assets.
+          for old in $(gh release view repo --json assets --jq '.assets[].name' \
+                       | grep -E '^(virtual-background-webcam|webcam-virtual-background)-.*\.pkg\.tar\.zst(\.sig)?$' || true); do
+            if [ "$old" != "$pkgfile" ] && [ "$old" != "$pkgfile.sig" ]; then
+              gh release delete-asset repo "$old" --yes || true
+            fi
+          done
+
+          gh release upload repo --clobber "${upload_files[@]}"
 
       - name: Keep the repository's PKGBUILD in sync
         run: |

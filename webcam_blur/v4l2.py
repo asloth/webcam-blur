@@ -173,21 +173,27 @@ def readers_of(path, exclude=()):
     """Number of processes, other than us and ``exclude``, that have ``path`` open."""
     skip = {os.getpid(), *exclude}
     target = os.path.realpath(path)
+    uid = os.getuid()
     count = 0
-    for pid in os.listdir("/proc"):
-        if not pid.isdigit() or int(pid) in skip:
-            continue
-        fd_dir = f"/proc/{pid}/fd"
-        try:
-            for fd in os.listdir(fd_dir):
-                try:
-                    if os.readlink(f"{fd_dir}/{fd}") == target:
-                        count += 1
-                        break
-                except OSError:
-                    pass
-        except OSError:
-            pass
+    with os.scandir("/proc") as proc_entries:
+        for entry in proc_entries:
+            name = entry.name
+            if not name.isdigit() or int(name) in skip:
+                continue
+            try:
+                # Non-root processes can only inspect their own fds; skip other UIDs early.
+                if uid != 0 and entry.stat().st_uid != uid:
+                    continue
+                with os.scandir(f"/proc/{name}/fd") as fds:
+                    for fd in fds:
+                        try:
+                            if os.readlink(fd.path) == target:
+                                count += 1
+                                break
+                        except OSError:
+                            pass
+            except OSError:
+                pass
     return count
 
 

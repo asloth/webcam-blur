@@ -1,0 +1,38 @@
+_setup() {
+  udevadm control --reload 2>/dev/null || true
+  if lsmod 2>/dev/null | grep -q '^v4l2loopback '; then
+    udevadm trigger --action=change --subsystem-match=misc --sysname-match=v4l2loopback 2>/dev/null || true
+    echo ">>> v4l2loopback is already loaded. If it was loaded with static devices"
+    echo ">>> (devices=…), reload it once no app uses them, or reboot:"
+    echo ">>>   sudo modprobe -r v4l2loopback && sudo modprobe v4l2loopback"
+  else
+    if ! modprobe v4l2loopback 2>/dev/null; then
+      echo ">>> Could not load v4l2loopback right now."
+      echo ">>> If using v4l2loopback-dkms, make sure headers for your running kernel"
+      echo ">>> (e.g. linux-headers / linux-lts-headers / linux-zen-headers) are installed, then reboot."
+    fi
+  fi
+  echo ">>> Launch \"Virtual Background Webcam\" from your application menu"
+  echo ">>> (or run: virtual-background-webcam)."
+}
+
+post_install() {
+  _setup
+}
+
+post_upgrade() {
+  udevadm control --reload 2>/dev/null || true
+  udevadm trigger --action=change --subsystem-match=misc --sysname-match=v4l2loopback 2>/dev/null || true
+  echo ">>> If Virtual Background Webcam is running, restart it to apply the update:"
+  echo ">>>   systemctl --user daemon-reload && systemctl --user try-restart virtual-background-webcam.service"
+  if [ "$(vercmp "$2" 0.3.0)" -lt 0 ]; then
+    echo ">>> The GPU now runs through Vulkan: install ncnn for GPU acceleration."
+    echo ">>> ROCm/CUDA builds of onnxruntime are no longer used; to save space:"
+    echo ">>>   sudo pacman -S python-onnxruntime-cpu"
+  fi
+}
+
+pre_remove() {
+  echo ">>> If the virtual camera service is running in your session, stop it with:"
+  echo ">>>   virtual-background-webcam --stop"
+}

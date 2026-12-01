@@ -25,6 +25,14 @@ def test_load_background(tmp_path):
     cv2.imwrite(str(path), np.full((10, 20, 3), 200, np.uint8))
     bg = load_background(str(path), 64, 48)
     assert bg.shape == (48, 64, 3) and bg.dtype == np.uint8
+    # Transparent PNG (BGRA) composites cleanly over dark slate instead of failing.
+    rgba = np.zeros((10, 20, 4), np.uint8)
+    rgba[:, :10] = (0, 255, 0, 255)  # opaque green left half; transparent right half
+    rgba_path = tmp_path / "alpha.png"
+    cv2.imwrite(str(rgba_path), rgba)
+    bg_alpha = load_background(str(rgba_path), 64, 48)
+    assert bg_alpha.shape == (48, 64, 3) and bg_alpha.dtype == np.uint8
+    assert bg_alpha[24, 10, 1] > 200 and bg_alpha[24, 54, 1] < 50
 
 
 def test_replace_background_keeps_person():

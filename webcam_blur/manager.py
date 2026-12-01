@@ -24,11 +24,8 @@ class Manager(QObject):
         self.cameras = {}   # camera key -> Camera currently plugged in
         self.skipped = set()  # keys of capture devices without colour formats (IR cameras…)
         self.error = None
-        try:
-            self.control = v4l2.LoopbackControl()
-        except OSError as e:
-            self.control = None
-            self.error = tr("error.no_control", error=e.strerror or e)
+        self.control = None
+        self._open_control()
         # udev sends several events per plug/unplug: scan once they settle.
         self.debounce = QTimer(singleShot=True, interval=500, timeout=self.sync)
         self.hotplug.connect(self.debounce.start)
@@ -36,6 +33,31 @@ class Manager(QObject):
         # Retries removals of virtual cameras that were still open when their webcam left.
         self.timer = QTimer(interval=5000, timeout=self.sync)
         self.started = False
+
+    def _open_control(self):
+        try:
+            self.control = v4l2.LoopbackControl()
+            self.error = None
+        except OSError as e:
+            self.control = None
+            self.error = tr("error.no_control", error=e.strerror or e)
+
+    def retry_control(self):
+        """Re-check /dev/v4l2loopback (e.g. after the user loaded v4l2loopback) and sync."""
+        if self.control is None:
+            self._open_control()
+            if self.control is not None:
+                for nr, label in self.control.devices().items():
+                    for cam in self.scan().values():
+                        if label == self.label(cam):
+                            self.orphans[cam.key] = nr
+        self.sync()
+        return self.control is not None
+
+    def notify_workers(self):
+        """Wake active workers immediately so updated settings apply without delay."""
+        for worker in self.workers.values():
+            worker.notify()
 
     def label(self, camera):
         return v4l2.fit_label(tr("virtual_camera.label"), camera.name)

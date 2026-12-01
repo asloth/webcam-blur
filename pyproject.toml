@@ -14,6 +14,7 @@ dependencies = ["numpy", "onnxruntime", "opencv-python", "PyQt6", "pyudev"]
 # install it from your distribution (Arch: ncnn).
 
 [project.scripts]
+virtual-background-webcam = "webcam_blur.app:main"
 webcam-blur = "webcam_blur.app:main"
 
 [project.urls]
@@ -24,7 +25,7 @@ Upstream = "https://github.com/JiPaix/webcam-blur"
 packages = ["webcam_blur"]
 
 [tool.setuptools.package-data]
-webcam_blur = ["locales/*.json", "data/*.jpg"]
+webcam_blur = ["locales/*.json", "data/*.jpg", "data/*.svg"]
 
 [tool.setuptools.dynamic]
 version = { attr = "webcam_blur.__version__" }

@@ -39,7 +39,10 @@ def gpu_input_size(width, height, quality):
 USER_DATA = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "webcam-blur"
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "webcam-blur"
 MODEL_DIRS = [Path(p) for p in (os.environ.get("WEBCAM_BLUR_MODEL_DIR"),) if p] + [
-    Path("/usr/share/webcam-blur/models"), USER_DATA / "models"]
+    Path("/usr/share/virtual-background-webcam/models"),
+    Path("/usr/share/webcam-blur/models"),
+    USER_DATA / "models",
+]
 
 
 def model_path(name):
